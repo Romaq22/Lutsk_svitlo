@@ -28,7 +28,7 @@ ALL_QUEUES_ORDER = [
     "5.1", "5.2",
     "6.1", "6.2",
 ]
-TARGET_QUEUES = ["3.1", "3.2", "6.1"]
+TARGET_QUEUES = ["3.2", "6.1"]
 
 
 def fetch_bytes(url: str) -> bytes:

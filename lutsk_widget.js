@@ -5,7 +5,7 @@
 // === НАЛАШТУВАННЯ ===
 const CONFIG = {
   apiUrl: "https://raw.githubusercontent.com/Romaq22/Lutsk_svitlo/main/schedule.json",
-  queues: ["3.1", "3.2", "6.1"],
+  queues: ["3.2", "6.1"],
   defaultQueue: "3.2",
   city: "Луцьк"
 };
@@ -18,7 +18,6 @@ const cachePath = fm.joinPath(docsDir, "lutsk_schedule_cache.json");
 function getActiveQueue() {
   if (args.widgetParameter) {
     const p = args.widgetParameter.trim();
-    if (p === "31" || p === "3.1") return "3.1";
     if (p === "32" || p === "3.2") return "3.2";
     if (p === "61" || p === "6.1") return "6.1";
   }

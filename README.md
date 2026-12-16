@@ -1,42 +1,54 @@
-# Світло Луцьк — Моніторинг графіків «Волиньобленерго»
+# Світло Луцьк (`Волиньобленерго`)
 
-Мінімалістична система відстеження графіків погодинних відключень електроенергії (ГПВ) у м. Луцьк для черг **3.2** та **6.1**.
+Моніторинг графіків погодинних відключень електроенергії (ГПВ) у Луцьку для черг **3.2** та **6.1**:
+- **iPhone (iOS)** — віджет робочого столу через **Scriptable**;
+- **Windows 11** — компактний flyout-віджет у системному треї.
 
 ---
 
 ## Як це працює
 
-1. **GitHub Actions (`scraper.py` + `.github/workflows/update.yml`)**
-   Кожні 20 хвилин звертається до офіційного API `api-voe-poweron.inneti.net`, завантажує актуальну PNG-таблицю графіка на сьогодні, попиксельно розпізнає клітинки для черг `3.2` та `6.1` за допомогою `Pillow` і оновлює [`schedule.json`](schedule.json).
-2. **Пряме посилання на дані (Raw JSON):**
-   ```text
-   https://raw.githubusercontent.com/Romaq22/Lutsk_svitlo/main/schedule.json
-   ```
+Кожні 20 хвилин **GitHub Actions** запускає [`scraper.py`](scraper.py):
+1. Отримує посилання на актуальну PNG-таблицю графіка з офіційного API `api-voe-poweron.inneti.net`.
+2. Попіксельно зчитує 30-хвилинні слоти для черг `3.2` та `6.1` за допомогою `Pillow`.
+3. Оновлює [`schedule.json`](schedule.json).
+
+Пряме посилання на розклад (Raw JSON):
+
+```text
+https://raw.githubusercontent.com/Romaq22/Lutsk_svitlo/main/schedule.json
+```
 
 ---
 
-## 1. Віджет для iPhone (iOS Scriptable)
+## iPhone (Scriptable)
 
-Файл скрипта: [`lutsk_widget.js`](lutsk_widget.js)
-Пряме посилання: `https://raw.githubusercontent.com/Romaq22/Lutsk_svitlo/main/lutsk_widget.js`
-
-### Встановлення:
-1. Встановіть безкоштовний додаток **Scriptable** з App Store.
-2. Створіть новий скрипт (наприклад, `Світло Луцьк`) і вставте в нього код із [`lutsk_widget.js`](lutsk_widget.js).
-3. Додайте середній віджет (**Medium**) Scriptable на екран «Додому» iOS.
-4. У налаштуваннях віджета:
-   - **Script:** виберіть `Світло Луцьк`.
-   - **When Interacting:** виберіть **Run Script** — тоді кожен тап по віджету перемикатиме чергу між **3.2** та **6.1**.
-   - *(Опціонально)* У полі **Parameter** можна жорстко зафіксувати `3.2` або `6.1`.
+1. Встановіть [**Scriptable**](https://apps.apple.com/app/scriptable/id1405459188) з App Store.
+2. Створіть новий скрипт і вставте код із [`lutsk_widget.js`](lutsk_widget.js) ([Raw](https://raw.githubusercontent.com/Romaq22/Lutsk_svitlo/main/lutsk_widget.js)).
+3. Додайте на екран віджет **Scriptable (Medium)**.
+4. У налаштуваннях віджета вкажіть:
+   - **Script:** ваш скрипт;
+   - **When Interacting:** **Run Script** — тап по віджету перемикає чергу `3.2` ↔ `6.1`.
+   - За потреби задайте `3.2` або `6.1` у полі **Parameter**, щоб зафіксувати одну чергу.
 
 ---
 
-## 2. Віджет для Windows 11 (System Tray Flyout)
+## Windows 11 (System Tray)
 
-Файли: [`tray_app.ps1`](tray_app.ps1) та [`Start-LutskSvitlo.vbs`](Start-LutskSvitlo.vbs)
+1. Запустіть [`Start-LutskSvitlo.vbs`](Start-LutskSvitlo.vbs) — у системному треї з'явиться іконка блискавки.
+2. **Лівий клік** по іконці відкриває/ховає вікно графіка в правому нижньому куті над панеллю задач (закривається кліком поза вікном або клавішею `Esc`).
+3. **Правий клік** відкриває меню: оновлення графіка вручну, перемикач **Автозапуск з Windows** та вихід.
 
-### Запуск:
-- Запустіть [`Start-LutskSvitlo.vbs`](Start-LutskSvitlo.vbs) — у системному треї Windows 11 з'явиться іконка блискавки (за потреби перетягніть її з прихованих значків `^` на панель задач).
-- **Лівий клік** по іконці відкриває компактне вікно у правому нижньому куті над панеллю задач (закривається кліком повз або клавішею `Esc`).
-- **Правий клік** — меню: *Показати графік*, *Оновити зараз*, *Автозапуск з Windows*, *Вихід*.
-- У репозиторії також є веб-прототип інтерфейсу [`volynoblenergo_winui_tray.html`](volynoblenergo_winui_tray.html).
+---
+
+## Структура репозиторію
+
+| Файл | Призначення |
+|---|---|
+| [`scraper.py`](scraper.py) | Парсер PNG-таблиці «Волиньобленерго» у `schedule.json` |
+| [`schedule.json`](schedule.json) | Актуальні інтервали відключень для черг `3.2` та `6.1` |
+| [`.github/workflows/update.yml`](.github/workflows/update.yml) | Автооновлення кожні 20 хв через GitHub Actions |
+| [`lutsk_widget.js`](lutsk_widget.js) | Скрипт віджета для iOS Scriptable |
+| [`tray_app.ps1`](tray_app.ps1) | Нативний WPF-віджет у системному треї Windows 11 |
+| [`Start-LutskSvitlo.vbs`](Start-LutskSvitlo.vbs) | Фоновий запуск трею без консольного вікна |
+| [`volynoblenergo_winui_tray.html`](volynoblenergo_winui_tray.html) | Веб-прототип інтерфейсу у стилі WinUI 3 |

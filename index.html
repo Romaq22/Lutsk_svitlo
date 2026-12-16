@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Світло Луцьк — Конструктор віджетів (Волиньобленерго)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Segoe UI Variable Text"', '"Segoe UI"', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #141414;
+            color: #ffffff;
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        }
+        .tabular {
+            font-variant-numeric: tabular-nums;
+        }
+        pre::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        pre::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-[13px] antialiased selection:bg-[#60cdff]/30">
+    <div class="max-w-5xl mx-auto px-4 py-8 space-y-6">
+
+        <!-- Header -->
+        <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
+            <div>
+                <h1 class="text-[20px] font-semibold tracking-[-0.015em] text-white">Світло Луцьк • Конструктор віджетів</h1>
+                <p class="text-[12px] text-[#b3b3b3] mt-1">
+                    Асистент для налаштування моніторингу «Волиньобленерго» під будь-які черги (<span class="tabular">1.1 – 6.2</span>) без API-ключів
+                </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a
+                    href="./volynoblenergo_winui_tray.html"
+                    class="h-[32px] px-3 rounded-[5px] bg-[#2b2b2b] hover:bg-[#353535] border border-white/[0.1] text-[12px] font-medium text-white inline-flex items-center gap-1.5 transition-colors"
+                >
+                    <span>WinUI 3 Трей</span>
+                </a>
+                <a
+                    href="https://github.com/Romaq22/Lutsk_svitlo"
+                    target="_blank"
+                    rel="noopener"
+                    class="h-[32px] px-3 rounded-[5px] bg-[#2b2b2b] hover:bg-[#353535] border border-white/[0.1] text-[12px] font-medium text-white inline-flex items-center gap-1.5 transition-colors"
+                >
+                    <span>GitHub</span>
+                </a>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Left column: Assistant & Config -->
+            <section class="lg:col-span-5 space-y-4">
+                <!-- Quick Assistant Prompt -->
+                <div class="p-4 rounded-[8px] bg-[#202020] border border-white/[0.08] space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-[13px] font-semibold text-white">Асистент підбору черг</h2>
+                        <span class="text-[11px] text-[#60cdff]">Миттєва генерація</span>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <input
+                            id="assistant-input"
+                            type="text"
+                            placeholder="Напр.: Мені потрібні черги 2.1 і 4.2"
+                            aria-label="Запит до асистента"
+                            onkeydown="if(event.key==='Enter') runAssistant()"
+                            class="flex-1 h-[32px] px-3 rounded-[5px] bg-[#161616] border border-white/[0.12] text-[12px] text-white placeholder-[#7a7a7a] focus:outline-none focus:border-[#60cdff]"
+                        >
+                        <button
+                            type="button"
+                            onclick="runAssistant()"
+                            class="h-[32px] px-3.5 rounded-[5px] bg-[#60cdff] hover:opacity-90 text-black font-semibold text-[12px] shrink-0 transition-opacity"
+                        >Застосувати</button>
+                    </div>
+
+                    <p id="assistant-reply" class="text-[11px] text-[#b3b3b3] leading-relaxed">
+                        Оберіть потрібні черги нижче або напишіть їх у рядок вище (наприклад: «хочу 1.2, 3.2 та 5.1»).
+                    </p>
+                </div>
+
+                <!-- Queue Multi-Select Grid -->
+                <div class="p-4 rounded-[8px] bg-[#202020] border border-white/[0.08] space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-[13px] font-semibold text-white">Черги ГПВ (1.1 – 6.2)</h2>
+                        <span id="selected-count" class="text-[11px] text-[#b3b3b3] tabular">Обрано: 2</span>
+                    </div>
+
+                    <div id="queue-grid" class="grid grid-cols-4 gap-1.5"></div>
+
+                    <div class="pt-2 border-t border-white/[0.06] space-y-2">
+                        <label class="block text-[11px] text-[#b3b3b3]" for="repo-input">Ваш GitHub-репозиторій (user/repo)</label>
+                        <input
+                            id="repo-input"
+                            type="text"
+                            value="Romaq22/Lutsk_svitlo"
+                            oninput="rebuildOutputs()"
+                            placeholder="username/lutsk-svitlo"
+                            class="w-full h-[30px] px-2.5 rounded-[5px] bg-[#161616] border border-white/[0.12] text-[12px] font-mono text-white focus:outline-none focus:border-[#60cdff]"
+                        >
+                        <p class="text-[11px] text-[#8e8e8e]">
+                            Для власних черг зробіть Fork репозиторію, замініть <code class="text-[#cccccc]">scraper.py</code> і запустіть GitHub Actions.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Live Schedule Preview -->
+                <div class="p-4 rounded-[8px] bg-[#202020] border border-white/[0.08] space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-[13px] font-semibold text-white">Поточний статус (3.2 та 6.1)</h2>
+                        <span id="live-updated" class="text-[11px] text-[#8e8e8e] tabular">оновлення...</span>
+                    </div>
+                    <div id="live-preview" class="space-y-1.5 text-[12px] text-[#d4d4d4] tabular"></div>
+                </div>
+            </section>
+
+            <!-- Right column: Generated Code -->
+            <section class="lg:col-span-7 flex flex-col rounded-[8px] bg-[#202020] border border-white/[0.08] overflow-hidden">
+                <div class="px-4 pt-3 pb-0 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08]">
+                    <div role="tablist" class="flex items-center gap-4 text-[12px]">
+                        <button type="button" role="tab" id="code-tab-widget" onclick="switchCodeTab('widget')" class="code-tab relative py-2.5 font-semibold text-white">
+                            lutsk_widget.js (iOS)
+                            <span class="tab-underline absolute bottom-0 left-0 right-0 h-[2px] bg-[#60cdff] rounded-full"></span>
+                        </button>
+                        <button type="button" role="tab" id="code-tab-scraper" onclick="switchCodeTab('scraper')" class="code-tab relative py-2.5 font-normal text-[#b3b3b3] hover:text-white">
+                            scraper.py (Парсер)
+                            <span class="tab-underline hidden absolute bottom-0 left-0 right-0 h-[2px] bg-[#60cdff] rounded-full"></span>
+                        </button>
+                        <button type="button" role="tab" id="code-tab-action" onclick="switchCodeTab('action')" class="code-tab relative py-2.5 font-normal text-[#b3b3b3] hover:text-white">
+                            update.yml (Actions)
+                            <span class="tab-underline hidden absolute bottom-0 left-0 right-0 h-[2px] bg-[#60cdff] rounded-full"></span>
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 pb-2">
+                        <button
+                            type="button"
+                            id="copy-btn"
+                            onclick="copyActiveCode()"
+                            class="h-[28px] px-3 rounded-[4px] bg-[#60cdff] hover:opacity-90 text-black font-semibold text-[11px] transition-opacity"
+                        >Копіювати</button>
+                        <button
+                            type="button"
+                            onclick="downloadActiveCode()"
+                            class="h-[28px] px-3 rounded-[4px] bg-[#2b2b2b] hover:bg-[#353535] border border-white/[0.1] text-white font-medium text-[11px] transition-colors"
+                        >Завантажити</button>
+                    </div>
+                </div>
+
+                <pre id="code-output" class="flex-1 p-4 text-[11.5px] leading-relaxed font-mono text-[#e5e5e5] bg-[#161616] overflow-auto max-h-[540px]"></pre>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        const ALL_QUEUES = ['1.1', '1.2', '2.1', '2.2', '3.1', '3.2', '4.1', '4.2', '5.1', '5.2', '6.1', '6.2'];
+        let selectedQueues = ['3.2', '6.1'];
+        let activeCodeTab = 'widget';
+        let generatedFiles = { widget: '', scraper: '', action: '' };
+
+        function renderQueueGrid() {
+            const grid = document.getElementById('queue-grid');
+            grid.innerHTML = ALL_QUEUES.map(q => {
+                const active = selectedQueues.includes(q);
+                return `
+                    <button
+                        type="button"
+                        onclick="toggleQueue('${q}')"
+                        aria-pressed="${active}"
+                        class="h-[30px] rounded-[5px] text-[12px] font-semibold tabular transition-colors border ${
+                            active
+                                ? 'bg-[#60cdff] text-black border-[#60cdff]'
+                                : 'bg-[#2b2b2b] text-[#d4d4d4] border-white/[0.08] hover:border-white/[0.22]'
+                        }"
+                    >${q}</button>
+                `;
+            }).join('');
+            document.getElementById('selected-count').textContent = `Обрано: ${selectedQueues.length}`;
+        }
+
+        function toggleQueue(q) {
+            if (selectedQueues.includes(q)) {
+                if (selectedQueues.length === 1) return;
+                selectedQueues = selectedQueues.filter(x => x !== q);
+            } else {
+                selectedQueues = ALL_QUEUES.filter(x => x === q || selectedQueues.includes(x));
+            }
+            renderQueueGrid();
+            rebuildOutputs();
+        }
+
+        function runAssistant() {
+            const input = document.getElementById('assistant-input');
+            const reply = document.getElementById('assistant-reply');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const found = [];
+            const matches = text.match(/\b([1-6])[\.\s,-]?([1-2])\b/g) || [];
+            for (const m of matches) {
+                const norm = m.replace(/[\s,-]/g, '');
+                const q = norm.length === 2 ? `${norm[0]}.${norm[1]}` : m;
+                if (ALL_QUEUES.includes(q) && !found.includes(q)) {
+                    found.push(q);
+                }
+            }
+
+            if (found.length === 0) {
+                reply.textContent = 'Не знайшов номерів черг у запиті. Вкажіть черги від 1.1 до 6.2 (наприклад: 2.1, 4.2).';
+                return;
+            }
+
+            selectedQueues = ALL_QUEUES.filter(q => found.includes(q));
+            renderQueueGrid();
+            rebuildOutputs();
+            reply.textContent = `Готово! Налаштував код під черги: ${selectedQueues.join(', ')}. Скопіюйте файли праворуч.`;
+        }
+
+        function buildWidgetJs(queues, repo) {
+            const qJson = JSON.stringify(queues);
+            const rawUrl = `https://raw.githubusercontent.com/${repo}/main/schedule.json`;
+            const paramChecks = queues.map(q => `    if (p === "${q.replace('.', '')}" || p === "${q}") return "${q}";`).join('\n');
+
+            return `// Variables used by Scriptable.
+// icon-color: yellow; icon-glyph: bolt;
+
+const CONFIG = {
+  apiUrl: "${rawUrl}",
+  queues: ${qJson},
+  defaultQueue: "${queues[0]}",
+  city: "Луцьк"
+};
+
+const fm = FileManager.local();
+const docsDir = fm.documentsDirectory();
+const statePath = fm.joinPath(docsDir, "lutsk_active_queue.txt");
+const cachePath = fm.joinPath(docsDir, "lutsk_schedule_cache.json");
+
+function getActiveQueue() {
+  if (args.widgetParameter) {
+    const p = args.widgetParameter.trim();
+${paramChecks}
+  }
+  if (fm.fileExists(statePath)) {
+    const saved = fm.readString(statePath).trim();
+    if (CONFIG.queues.includes(saved)) return saved;
+  }
+  return CONFIG.defaultQueue;
+}
+
+function cycleQueue(current) {
+  const idx = CONFIG.queues.indexOf(current);
+  const next = CONFIG.queues[(idx + 1) % CONFIG.queues.length];
+  fm.writeString(statePath, next);
+  return next;
+}
+
+function timeToMinutes(str) {
+  const [h, m] = str.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function minutesToDuration(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return \`\${m} хв\`;
+  if (m === 0) return \`\${h} год\`;
+  return \`\${h} год \${m} хв\`;
+}
+
+async function fetchData() {
+  try {
+    const sep = CONFIG.apiUrl.includes("?") ? "&" : "?";
+    const req = new Request(\`\${CONFIG.apiUrl}\${sep}t=\${Math.floor(Date.now() / 60000)}\`);
+    req.timeoutInterval = 10;
+    const json = await req.loadJSON();
+    if (json) {
+      fm.writeString(cachePath, JSON.stringify(json));
+      return json;
+    }
+  } catch (e) {}
+
+  if (fm.fileExists(cachePath)) {
+    try {
+      const cached = JSON.parse(fm.readString(cachePath));
+      cached.updated_at = \`\${cached.updated_at || ""} (кеш)\`.trim();
+      return cached;
+    } catch (e) { return null; }
+  }
+  return null;
+}
+
+function analyzeSchedule(intervals) {
+  const now = new Date();
+  const currentMins = now.getHours() * 60 + now.getMinutes();
+  const parsed = (intervals || [])
+    .map(range => {
+      const [s, e] = range.split("-");
+      return { raw: range, start: timeToMinutes(s), end: timeToMinutes(e) };
+    })
+    .sort((a, b) => a.start - b.start);
+
+  for (const item of parsed) {
+    if (currentMins >= item.start && currentMins < item.end) {
+      return { isOff: true, minsLeft: item.end - currentMins, nextTime: item.raw.split("-")[1], parsed };
+    }
+  }
+  for (const item of parsed) {
+    if (item.start > currentMins) {
+      return { isOff: false, minsLeft: item.start - currentMins, nextTime: item.raw.split("-")[0], parsed };
+    }
+  }
+  const firstTomorrow = parsed[0] || null;
+  return {
+    isOff: false,
+    minsLeft: firstTomorrow ? (1440 - currentMins + firstTomorrow.start) : null,
+    nextTime: firstTomorrow ? firstTomorrow.raw.split("-")[0] : null,
+    parsed
+  };
+}
+
+async function createWidget(activeQueue) {
+  const widget = new ListWidget();
+  widget.backgroundColor = new Color("#1C1C1E");
+  widget.setPadding(14, 16, 14, 16);
+
+  const data = await fetchData();
+  const intervals = data && Array.isArray(data[activeQueue]) ? data[activeQueue] : [];
+  const updatedAt = data && data.updated_at ? data.updated_at : "офлайн";
+  const state = analyzeSchedule(intervals);
+
+  const header = widget.addStack();
+  header.layoutHorizontally();
+  header.centerAlignContent();
+
+  CONFIG.queues.forEach((q, idx) => {
+    const badge = header.addText(q);
+    const isActive = q === activeQueue;
+    badge.font = isActive ? Font.boldSystemFont(13) : Font.regularSystemFont(13);
+    badge.textColor = isActive ? Color.white() : new Color("#636366");
+    if (idx < CONFIG.queues.length - 1) {
+      const sep = header.addText("  /  ");
+      sep.font = Font.regularSystemFont(12);
+      sep.textColor = new Color("#48484A");
+    }
+  });
+
+  header.addSpacer();
+  const statusBadge = header.addText(state.isOff ? "НЕМАЄ" : "Є СВІТЛО");
+  statusBadge.font = Font.boldSystemFont(11);
+  statusBadge.textColor = state.isOff ? new Color("#FF453A") : new Color("#32D74B");
+
+  widget.addSpacer(8);
+  const timerLabel = state.minsLeft !== null
+    ? \`\${state.isOff ? "Увімкнуть через" : "Вимкнуть через"} \${minutesToDuration(state.minsLeft)}\`
+    : (data ? "Відключень не заплановано" : "Помилка завантаження");
+
+  const mainTxt = widget.addText(timerLabel);
+  mainTxt.font = Font.boldSystemFont(18);
+  mainTxt.textColor = Color.white();
+  mainTxt.minimumScaleFactor = 0.8;
+
+  widget.addSpacer(2);
+  const subTxt = widget.addText(state.nextTime ? \`О \${state.nextTime}  •  оновлено \${updatedAt}\` : \`\${CONFIG.city}  •  оновлено \${updatedAt}\`);
+  subTxt.font = Font.regularSystemFont(12);
+  subTxt.textColor = new Color("#AEAEB2");
+
+  widget.addSpacer(12);
+  const barStack = widget.addStack();
+  barStack.layoutHorizontally();
+  barStack.spacing = 2;
+  const nowHour = new Date().getHours();
+
+  for (let h = 0; h < 24; h++) {
+    const slot = barStack.addStack();
+    slot.size = new Size(0, 8);
+    slot.cornerRadius = 2;
+    const hourMid = h * 60 + 30;
+    const isHourOff = state.parsed.some(p => hourMid >= p.start && hourMid < p.end);
+    slot.backgroundColor = h === nowHour ? new Color("#FFFFFF") : isHourOff ? new Color("#FF453A", 0.78) : new Color("#3A3A3C");
+  }
+
+  widget.addSpacer(10);
+  const footer = widget.addStack();
+  const footerTxt = footer.addText(intervals.length > 0 ? intervals.join("  ") : "Без відключень");
+  footerTxt.font = new Font("Menlo", 11);
+  footerTxt.textColor = new Color("#8E8E93");
+  footerTxt.lineLimit = 1;
+
+  widget.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+  return widget;
+}
+
+let currentQueue = getActiveQueue();
+if (config.runsInWidget) {
+  Script.setWidget(await createWidget(currentQueue));
+} else {
+  currentQueue = cycleQueue(currentQueue);
+  const w = await createWidget(currentQueue);
+  Script.setWidget(w);
+  await w.presentMedium();
+}
+Script.complete();`;
+        }
+
+        function buildScraperPy(queues) {
+            const qList = JSON.stringify(queues);
+            return `import io
+import json
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+from PIL import Image
+
+try:
+    UA_TZ = ZoneInfo("Europe/Kyiv")
+except Exception:
+    UA_TZ = timezone(timedelta(hours=2))
+
+API_BASE = "https://api-voe-poweron.inneti.net"
+TODAY_IMAGE_API = f"{API_BASE}/api/options?option_key=pw_gpv_image_today"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "Accept": "application/ld+json, application/json, image/png, */*",
+    "Referer": "https://voe-poweron.inneti.net/",
+}
+ALL_QUEUES_ORDER = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"]
+TARGET_QUEUES = ${qList}
+
+def fetch_bytes(url: str) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=20) as resp:
+        return resp.read()
+
+def is_white(rgb): return rgb[0] > 235 and rgb[1] > 235 and rgb[2] > 235
+def is_off_color(rgb): return rgb[0] < 130 and rgb[2] > 120
+
+def find_segments(pixels, min_len=25):
+    segs, start = [], None
+    for i, px in enumerate(pixels):
+        if not is_white(px):
+            if start is None: start = i
+        elif start is not None:
+            if i - start >= min_len: segs.append((start, i - 1))
+            start = None
+    if start is not None and len(pixels) - start >= min_len:
+        segs.append((start, len(pixels) - 1))
+    return segs
+
+def fmt_slot(idx): return f"{(idx * 30) // 60:02d}:{(idx * 30) % 60:02d}"
+
+def slots_to_intervals(slots):
+    out, start = [], None
+    for i, off in enumerate(slots):
+        if off and start is None: start = i
+        elif not off and start is not None:
+            out.append(f"{fmt_slot(start)}-{fmt_slot(i)}")
+            start = None
+    if start is not None: out.append(f"{fmt_slot(start)}-{fmt_slot(len(slots))}")
+    return out
+
+def parse_gpv_image(png_bytes: bytes):
+    im = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+    w, h = im.size
+    time_cols = None
+    for y in range(int(h * 0.18), int(h * 0.45), 5):
+        cols = find_segments([im.getpixel((x, y)) for x in range(w)], 30)
+        if len(cols) == 26:
+            time_cols = cols[-24:]
+            break
+    if not time_cols: raise RuntimeError("Не знайдено 24 колонки")
+    mid_x = (time_cols[0][0] + time_cols[0][1]) // 2
+    rows = find_segments([im.getpixel((mid_x, y)) for y in range(h)], 30)
+    top_rows, bottom_rows = rows[1:13], rows[14:26]
+    result = {}
+    for q in TARGET_QUEUES:
+        q_idx = ALL_QUEUES_ORDER.index(q)
+        slots = []
+        for tbl in (top_rows, bottom_rows):
+            cy = (tbl[q_idx][0] + tbl[q_idx][1]) // 2
+            for x0, x1 in time_cols:
+                slots.append(is_off_color(im.getpixel(((x0 + x1) // 2, cy))))
+        result[q] = slots_to_intervals(slots)
+    return result
+
+def main():
+    data = {q: [] for q in TARGET_QUEUES}
+    api_json = json.loads(fetch_bytes(TODAY_IMAGE_API).decode("utf-8"))
+    members = api_json.get("hydra:member") or []
+    if members and members[0].get("value"):
+        img_path = members[0]["value"]
+        img_url = img_path if img_path.startswith("http") else f"{API_BASE}{img_path}"
+        data.update(parse_gpv_image(fetch_bytes(img_url)))
+        dt = datetime.fromisoformat(members[0]["date"]).astimezone(UA_TZ) if members[0].get("date") else datetime.now(UA_TZ)
+        data["updated_at"] = dt.strftime("%d.%m %H:%M")
+    else:
+        data["updated_at"] = datetime.now(UA_TZ).strftime("%d.%m %H:%M")
+    with open("schedule.json", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+if __name__ == "__main__":
+    main()`;
+        }
+
+        function buildActionYml() {
+            return `name: Update Volynoblenergo Schedule
+
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install pillow
+      - name: Run scraper
+        run: python scraper.py
+      - name: Commit and push if changed
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add schedule.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update schedule" && git push)`;
+        }
+
+        function rebuildOutputs() {
+            const repo = (document.getElementById('repo-input').value || 'Romaq22/Lutsk_svitlo').trim();
+            generatedFiles.widget = buildWidgetJs(selectedQueues, repo);
+            generatedFiles.scraper = buildScraperPy(selectedQueues);
+            generatedFiles.action = buildActionYml();
+            document.getElementById('code-output').textContent = generatedFiles[activeCodeTab];
+        }
+
+        function switchCodeTab(tab) {
+            activeCodeTab = tab;
+            ['widget', 'scraper', 'action'].forEach(t => {
+                const btn = document.getElementById(`code-tab-${t}`);
+                const active = t === tab;
+                btn.classList.toggle('font-semibold', active);
+                btn.classList.toggle('font-normal', !active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('text-[#b3b3b3]', !active);
+                btn.querySelector('.tab-underline').classList.toggle('hidden', !active);
+            });
+            document.getElementById('code-output').textContent = generatedFiles[tab];
+        }
+
+        function copyActiveCode() {
+            navigator.clipboard.writeText(generatedFiles[activeCodeTab]).then(() => {
+                const btn = document.getElementById('copy-btn');
+                btn.textContent = 'Скопійовано!';
+                setTimeout(() => btn.textContent = 'Копіювати', 1400);
+            });
+        }
+
+        function downloadActiveCode() {
+            const names = { widget: 'lutsk_widget.js', scraper: 'scraper.py', action: 'update.yml' };
+            const blob = new Blob([generatedFiles[activeCodeTab]], { type: 'text/plain;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = names[activeCodeTab];
+            a.click();
+            URL.revokeObjectURL(a.href);
+        }
+
+        async function loadLivePreview() {
+            const el = document.getElementById('live-preview');
+            const upd = document.getElementById('live-updated');
+            try {
+                const resp = await fetch('./schedule.json?t=' + Date.now());
+                const data = await resp.json();
+                upd.textContent = data.updated_at || '';
+                el.innerHTML = ['3.2', '6.1'].map(q => {
+                    const list = Array.isArray(data[q]) && data[q].length ? data[q].join(', ') : 'без відключень';
+                    return `<div class="flex justify-between gap-2"><span>Черга ${q}</span><span class="text-[#60cdff]">${list}</span></div>`;
+                }).join('');
+            } catch {
+                upd.textContent = 'офлайн';
+                el.innerHTML = '<div class="text-[#8e8e8e]">Не вдалося завантажити schedule.json</div>';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderQueueGrid();
+            rebuildOutputs();
+            loadLivePreview();
+        });
+    </script>
+</body>
+</html>

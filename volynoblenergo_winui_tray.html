@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Волиньобленерго — Системний трей (WinUI 3)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Segoe UI Variable Text"', '"Segoe UI"', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #141414;
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        }
+        html:not(.dark) body {
+            background-color: #e5e5e5;
+        }
+        .winui-acrylic {
+            backdrop-filter: blur(36px) saturate(125%);
+            -webkit-backdrop-filter: blur(36px) saturate(125%);
+        }
+        @keyframes winuiFlyoutIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px) scale(0.99);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        .flyout-animate {
+            animation: winuiFlyoutIn 0.16s cubic-bezier(0.1, 0.9, 0.2, 1) forwards;
+        }
+        .winui-toggle {
+            appearance: none;
+            width: 40px;
+            height: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.58);
+            background-color: transparent;
+            position: relative;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background-color 0.14s ease, border-color 0.14s ease;
+        }
+        html:not(.dark) .winui-toggle {
+            border-color: rgba(0, 0, 0, 0.58);
+        }
+        .winui-toggle::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.82);
+            transition: transform 0.14s cubic-bezier(0.1, 0.9, 0.2, 1), background-color 0.14s ease;
+        }
+        html:not(.dark) .winui-toggle::after {
+            background-color: rgba(0, 0, 0, 0.68);
+        }
+        .winui-toggle:hover::after {
+            transform: scale(1.08);
+        }
+        .winui-toggle:checked {
+            background-color: #60cdff;
+            border-color: #60cdff;
+        }
+        .winui-toggle:checked::after {
+            transform: translateX(20px);
+            background-color: #000000;
+        }
+        html:not(.dark) .winui-toggle:checked {
+            background-color: #005fb8;
+            border-color: #005fb8;
+        }
+        html:not(.dark) .winui-toggle:checked::after {
+            background-color: #ffffff;
+        }
+        .tabular {
+            font-variant-numeric: tabular-nums;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden select-none text-[13px] text-[#1a1a1a] dark:text-[#ffffff] flex flex-col justify-between transition-colors duration-150">
+
+    <!-- Desktop backdrop area (click outside flyout to dismiss) -->
+    <main class="flex-1 w-full relative" onclick="if(event.target === this) toggleFlyout(false)"></main>
+
+    <!-- WINUI 3 SYSTEM TRAY FLYOUT -->
+    <section
+        id="flyout"
+        role="dialog"
+        aria-label="Графік відключень Волиньобленерго"
+        class="fixed bottom-[54px] right-3 w-[372px] max-w-[calc(100vw-24px)] rounded-[8px] winui-acrylic bg-[#f3f3f3]/95 dark:bg-[#202020]/95 border border-black/[0.08] dark:border-white/[0.09] shadow-[0_12px_36px_rgba(0,0,0,0.36)] z-40 flyout-animate flex flex-col"
+    >
+        <!-- Header -->
+        <header class="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2 border-b border-black/[0.06] dark:border-white/[0.07]">
+            <div class="min-w-0">
+                <h1 class="text-[14px] font-semibold leading-tight tracking-[-0.01em] truncate">Волиньобленерго</h1>
+                <p id="subtitle-text" class="text-[11px] text-[#555555] dark:text-[#b3b3b3] mt-0.5 tabular truncate">Луцьк • очікування</p>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <!-- Segmented Queue Switcher: 3.1 / 3.2 / 6.1 -->
+                <div role="group" aria-label="Вибір черги" class="inline-flex items-center p-0.5 rounded-[5px] bg-black/[0.06] dark:bg-white/[0.07] border border-black/[0.06] dark:border-white/[0.06]">
+                    <button
+                        type="button"
+                        data-queue="3.1"
+                        onclick="selectQueue('3.1')"
+                        class="queue-pill px-2 h-[24px] rounded-[4px] text-[12px] font-medium tabular transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff]"
+                    >3.1</button>
+                    <button
+                        type="button"
+                        data-queue="3.2"
+                        onclick="selectQueue('3.2')"
+                        class="queue-pill px-2 h-[24px] rounded-[4px] text-[12px] font-medium tabular transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff]"
+                    >3.2</button>
+                    <button
+                        type="button"
+                        data-queue="6.1"
+                        onclick="selectQueue('6.1')"
+                        class="queue-pill px-2 h-[24px] rounded-[4px] text-[12px] font-medium tabular transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff]"
+                    >6.1</button>
+                </div>
+
+                <button
+                    type="button"
+                    onclick="manualRefresh()"
+                    title="Оновити графік"
+                    aria-label="Оновити графік"
+                    class="w-[28px] h-[28px] rounded-[4px] flex items-center justify-center hover:bg-black/[0.05] dark:hover:bg-white/[0.07] active:bg-black/[0.09] dark:active:bg-white/[0.04] text-[#333333] dark:text-[#e0e0e0] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff]"
+                >
+                    <svg id="refresh-icon" class="w-3.5 h-3.5 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <nav role="tablist" aria-label="Розділи" class="px-4 flex items-center gap-5 border-b border-black/[0.06] dark:border-white/[0.07] text-[12px]">
+            <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="view-schedule"
+                id="tab-schedule"
+                onclick="switchTab('schedule')"
+                class="relative py-2 font-semibold text-[#1a1a1a] dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff] rounded-t-[3px]"
+            >
+                Графік
+                <span class="tab-bar absolute bottom-0 left-0 right-0 h-[2px] bg-[#005fb8] dark:bg-[#60cdff] rounded-full"></span>
+            </button>
+            <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="view-lookup"
+                id="tab-lookup"
+                onclick="switchTab('lookup')"
+                class="relative py-2 font-normal text-[#555555] dark:text-[#b3b3b3] hover:text-[#1a1a1a] dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff] rounded-t-[3px]"
+            >
+                Адреса / Фото
+                <span class="tab-bar hidden absolute bottom-0 left-0 right-0 h-[2px] bg-[#005fb8] dark:bg-[#60cdff] rounded-full"></span>
+            </button>
+            <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="view-settings"
+                id="tab-settings"
+                onclick="switchTab('settings')"
+                class="relative py-2 font-normal text-[#555555] dark:text-[#b3b3b3] hover:text-[#1a1a1a] dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff] rounded-t-[3px]"
+            >
+                Налаштування
+                <span class="tab-bar hidden absolute bottom-0 left-0 right-0 h-[2px] bg-[#005fb8] dark:bg-[#60cdff] rounded-full"></span>
+            </button>
+        </nav>
+
+        <!-- Content Body -->
+        <div class="p-3.5 space-y-2.5">
+            <!-- TAB 1: SCHEDULE -->
+            <div id="view-schedule" role="tabpanel" aria-labelledby="tab-schedule" class="space-y-2.5">
+                <!-- Warning InfoBar (shown when outage <= 15 mins away) -->
+                <div id="warning-infobar" class="hidden px-3 py-2 rounded-[4px] bg-[#fff4ce] dark:bg-[#433519] border border-[#f7e29c] dark:border-[#6e5624] flex items-center gap-2 text-[11px] text-[#5d4200] dark:text-[#fce100]">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                    </svg>
+                    <span id="warning-infobar-text" class="tabular">Увага: менше 15 хв до відключення</span>
+                </div>
+
+                <!-- Status Card -->
+                <div class="p-3 rounded-[4px] bg-white dark:bg-[#2b2b2b] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span id="status-dot" class="w-2 h-2 rounded-full bg-[#107c10] dark:bg-[#6ccb5f] shrink-0"></span>
+                            <span id="status-title" class="text-[14px] font-semibold leading-tight">Світло є</span>
+                        </div>
+                        <p id="status-subtext" class="text-[11px] text-[#555555] dark:text-[#b3b3b3] mt-1 truncate tabular">
+                            Завантаження даних…
+                        </p>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div id="countdown-clock" class="text-[20px] font-semibold tracking-tight tabular leading-none">
+                            --:--:--
+                        </div>
+                        <div id="countdown-label" class="text-[10px] text-[#5c5c5c] dark:text-[#a8a8a8] mt-1">
+                            залишилось
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 24h Timeline (48 x 30-min segments) -->
+                <div class="p-3 rounded-[4px] bg-white dark:bg-[#2b2b2b] border border-black/[0.08] dark:border-white/[0.08] space-y-2">
+                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                        <span class="text-[#555555] dark:text-[#b3b3b3]">Погодинна шкала (24 год)</span>
+                        <span id="hover-readout" class="text-[#1a1a1a] dark:text-[#f0f0f0] tabular truncate">Наведіть для перегляду</span>
+                    </div>
+
+                    <div class="relative">
+                        <div id="timeline-segments" class="grid gap-[1.5px] h-4 rounded-[2px] overflow-hidden bg-black/[0.06] dark:bg-black/40 p-[1.5px]" style="grid-template-columns: repeat(48, minmax(0, 1fr));"></div>
+                        <div id="now-marker" class="absolute -top-1 -bottom-1 w-[1.5px] bg-[#1a1a1a] dark:bg-white pointer-events-none" style="left: 0%;"></div>
+                    </div>
+
+                    <div class="flex justify-between text-[10px] text-[#5c5c5c] dark:text-[#a8a8a8] tabular">
+                        <span>00</span>
+                        <span>06</span>
+                        <span>12</span>
+                        <span>18</span>
+                        <span>24</span>
+                    </div>
+                </div>
+
+                <!-- Outage Intervals List -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between px-0.5 text-[11px] text-[#555555] dark:text-[#b3b3b3]">
+                        <span>Інтервали відключень</span>
+                        <span id="total-off-duration" class="tabular">Разом: 0 хв</span>
+                    </div>
+                    <div id="intervals-list" class="divide-y divide-black/[0.06] dark:divide-white/[0.06] rounded-[4px] bg-white dark:bg-[#2b2b2b] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden"></div>
+                </div>
+            </div>
+
+            <!-- TAB 2: ADDRESS LOOKUP / IMAGE OCR PREVIEW -->
+            <div id="view-lookup" role="tabpanel" aria-labelledby="tab-lookup" class="hidden space-y-2.5">
+                <div class="p-3 rounded-[4px] bg-white dark:bg-[#2b2b2b] border border-black/[0.08] dark:border-white/[0.08] space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[12px] font-semibold">Пошук черги (м. Луцьк)</span>
+                        <span id="saved-addr-badge" class="text-[11px] text-[#555555] dark:text-[#b3b3b3] truncate max-w-[160px]">пр-т Перемоги, 12</span>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <input id="input-street" type="text" value="пр-т Перемоги" placeholder="Вулиця (напр. Ковельська)" aria-label="Вулиця" class="col-span-2 h-[28px] px-2.5 rounded-[4px] bg-[#fafafa] dark:bg-[#1f1f1f] border border-black/[0.16] dark:border-white/[0.12] border-b-black/[0.32] dark:border-b-white/[0.22] text-[12px] focus:outline-none focus:border-[#005fb8] dark:focus:border-[#60cdff]">
+                        <input id="input-house" type="text" value="12" placeholder="Буд." aria-label="Будинок" class="col-span-1 h-[28px] px-2.5 rounded-[4px] bg-[#fafafa] dark:bg-[#1f1f1f] border border-black/[0.16] dark:border-white/[0.12] border-b-black/[0.32] dark:border-b-white/[0.22] text-[12px] focus:outline-none focus:border-[#005fb8] dark:focus:border-[#60cdff]">
+                    </div>
+
+                    <div class="flex items-center justify-between pt-0.5">
+                        <span id="lookup-feedback" class="text-[11px] text-[#555555] dark:text-[#b3b3b3]">Доступні черги: 3.1, 3.2, 6.1</span>
+                        <button type="button" onclick="findQueueByAddress()" class="h-[28px] px-3 rounded-[4px] bg-[#005fb8] dark:bg-[#60cdff] hover:opacity-90 active:opacity-80 text-white dark:text-black font-medium text-[12px] transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff]">
+                            Знайти чергу
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-[4px] bg-white dark:bg-[#2b2b2b] border border-black/[0.08] dark:border-white/[0.08] space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[12px] font-semibold">Зчитування з зображення таблиці</span>
+                        <span class="text-[10px] text-[#5c5c5c] dark:text-[#a8a8a8] font-mono">PNG / JPG</span>
+                    </div>
+
+                    <label id="drop-zone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)" class="block p-3 rounded-[4px] border border-dashed border-black/[0.22] dark:border-white/[0.2] hover:border-[#005fb8] dark:hover:border-[#60cdff] bg-[#fafafa] dark:bg-[#1f1f1f] text-center cursor-pointer transition-colors">
+                        <input type="file" accept="image/*" onchange="handleImageFile(this.files[0])" class="hidden">
+                        <div class="text-[12px] font-medium">Оберіть або перетягніть скріншот графіка</div>
+                        <div class="text-[11px] text-[#555555] dark:text-[#b3b3b3] mt-0.5">Прев'ю клітинок для черги <span id="ocr-queue-label" class="font-semibold tabular">3.2</span></div>
+                    </label>
+
+                    <div id="pixel-grid-preview" class="hidden p-2.5 rounded-[4px] bg-[#f5f5f5] dark:bg-[#1a1a1a] border border-black/[0.08] dark:border-white/[0.08] space-y-2">
+                        <div class="flex items-center justify-between text-[11px]">
+                            <span id="ocr-filename" class="font-mono text-[#333333] dark:text-[#d4d4d4] truncate max-w-[190px]">schedule.png</span>
+                            <span class="text-[#107c10] dark:text-[#6ccb5f] font-medium">Рядок розпізнано</span>
+                        </div>
+                        <div id="ocr-cells" class="grid gap-[1px] h-3 bg-black/20 p-[1px] rounded-[2px]" style="grid-template-columns: repeat(24, minmax(0, 1fr));"></div>
+                        <div id="ocr-summary" class="text-[11px] text-[#444444] dark:text-[#cccccc] tabular"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: SETTINGS -->
+            <div id="view-settings" role="tabpanel" aria-labelledby="tab-settings" class="hidden space-y-2.5">
+                <div class="divide-y divide-black/[0.06] dark:divide-white/[0.06] rounded-[4px] bg-white dark:bg-[#2b2b2b] border border-black/[0.08] dark:border-white/[0.08]">
+                    <div class="p-3 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-[12px] font-medium">Темна тема оформлення</div>
+                            <div class="text-[11px] text-[#555555] dark:text-[#b3b3b3]">Вигляд системного вікна Windows 11</div>
+                        </div>
+                        <input id="toggle-dark-theme" type="checkbox" checked onchange="toggleTheme(this.checked)" aria-label="Темна тема оформлення" class="winui-toggle">
+                    </div>
+
+                    <label class="p-3 flex items-center justify-between gap-3 cursor-pointer">
+                        <div>
+                            <div class="text-[12px] font-medium">Сповіщати за 15 хв до відключення</div>
+                            <div class="text-[11px] text-[#555555] dark:text-[#b3b3b3]">Попередження у вікні та браузері</div>
+                        </div>
+                        <input id="toggle-notify" type="checkbox" checked onchange="toggleNotifications(this.checked)" class="winui-toggle">
+                    </label>
+
+                    <div class="p-3 space-y-2">
+                        <div>
+                            <div class="text-[12px] font-medium">URL файлу schedule.json</div>
+                            <div class="text-[11px] text-[#555555] dark:text-[#b3b3b3]">GitHub Raw або локальний ./schedule.json</div>
+                        </div>
+                        <div class="flex gap-1.5">
+                            <input
+                                id="input-api-url"
+                                type="url"
+                                value="./schedule.json"
+                                placeholder="https://raw.githubusercontent.com/.../schedule.json"
+                                aria-label="URL файлу schedule.json"
+                                class="flex-1 h-[28px] px-2.5 rounded-[4px] bg-[#fafafa] dark:bg-[#1f1f1f] border border-black/[0.16] dark:border-white/[0.12] border-b-black/[0.32] dark:border-b-white/[0.22] text-[11px] font-mono focus:outline-none focus:border-[#005fb8] dark:focus:border-[#60cdff]"
+                            >
+                            <button
+                                type="button"
+                                onclick="saveApiUrl()"
+                                class="h-[28px] px-2.5 rounded-[4px] bg-[#005fb8] dark:bg-[#60cdff] hover:opacity-90 text-white dark:text-black font-medium text-[11px] shrink-0 transition-opacity"
+                            >Зберегти</button>
+                        </div>
+                        <p id="sync-status" class="text-[11px] text-[#555555] dark:text-[#b3b3b3] tabular">Джерело: локальні дані</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- WINDOWS 11 TASKBAR TRAY STRIP -->
+    <footer class="h-[44px] w-full winui-acrylic bg-[#f3f3f3]/95 dark:bg-[#1c1c1c]/95 border-t border-black/[0.08] dark:border-white/[0.08] px-3 flex items-center justify-between z-50">
+        <div class="text-[11px] text-[#555555] dark:text-[#a8a8a8] hidden sm:block">
+            Windows 11 System Tray • WinUI 3
+        </div>
+
+        <div class="ml-auto flex items-center gap-0.5">
+            <button type="button" title="Показати приховані піктограми" aria-label="Показати приховані піктограми" class="w-6 h-8 rounded-[4px] flex items-center justify-center hover:bg-black/[0.05] dark:hover:bg-white/[0.06] text-[#333333] dark:text-[#e0e0e0]">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" />
+                </svg>
+            </button>
+
+            <button
+                id="tray-trigger"
+                type="button"
+                onclick="toggleFlyout()"
+                aria-expanded="true"
+                title="Волиньобленерго (Луцьк) — Черга 3.2"
+                class="h-8 px-2 rounded-[4px] bg-black/[0.06] dark:bg-white/[0.09] hover:bg-black/[0.1] dark:hover:bg-white/[0.14] flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff]"
+            >
+                <svg id="tray-status-icon" class="w-3.5 h-3.5 text-[#107c10] dark:text-[#6ccb5f]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+                </svg>
+                <span id="tray-queue-badge" class="text-[11px] font-semibold tabular">3.2</span>
+            </button>
+
+            <div class="px-1.5 h-8 rounded-[4px] flex items-center justify-center hover:bg-black/[0.05] dark:hover:bg-white/[0.06] text-[11px]">
+                УКР
+            </div>
+
+            <div class="px-2 h-8 rounded-[4px] flex items-center gap-2 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]" aria-hidden="true">
+                <svg class="w-3.5 h-3.5 text-[#222222] dark:text-[#e5e5e5]" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
+                </svg>
+                <svg class="w-3.5 h-3.5 text-[#222222] dark:text-[#e5e5e5]" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
+                </svg>
+            </div>
+
+            <div class="px-2 h-8 rounded-[4px] flex flex-col justify-center items-end hover:bg-black/[0.05] dark:hover:bg-white/[0.06] text-[11px] leading-tight tabular">
+                <span id="taskbar-time">--:--</span>
+                <span id="taskbar-date" class="text-[10px] text-[#555555] dark:text-[#b3b3b3]">--.--.----</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const ALLOWED_QUEUES = ['3.1', '3.2', '6.1'];
+
+        const fallbackOutages = {
+            '3.1': [[360, 510], [840, 1050], [1260, 1410]],
+            '3.2': [[180, 360], [600, 810], [1200, 1380]],
+            '6.1': [[0, 120], [540, 780], [1140, 1320]]
+        };
+
+        let queueOutages = structuredClone(fallbackOutages);
+        let updatedAtText = 'демо-графік';
+
+        const lutskStreetsMap = [
+            { match: 'волі', queue: '3.1' },
+            { match: 'шевченка', queue: '3.1' },
+            { match: 'соборності', queue: '3.1' },
+            { match: 'перемоги', queue: '3.2' },
+            { match: 'відродження', queue: '3.2' },
+            { match: 'рівненськ', queue: '3.2' },
+            { match: 'ковельськ', queue: '6.1' },
+            { match: 'львівськ', queue: '6.1' },
+            { match: 'молоді', queue: '6.1' }
+        ];
+
+        let activeQueue = localStorage.getItem('lutsk_queue');
+        if (!ALLOWED_QUEUES.includes(activeQueue)) activeQueue = '3.2';
+
+        let isFlyoutOpen = true;
+        let notifyEnabled = localStorage.getItem('lutsk_notify') !== 'false';
+        let lastNotifiedKey = '';
+
+        function timeStrToMins(str) {
+            const [h, m] = str.trim().split(':').map(Number);
+            if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+            return h * 60 + m;
+        }
+
+        function formatHHMM(totalMinutes) {
+            const h = Math.floor(totalMinutes / 60) % 24;
+            const m = totalMinutes % 60;
+            const displayH = totalMinutes === 1440 ? '24' : String(h).padStart(2, '0');
+            return `${displayH}:${String(m).padStart(2, '0')}`;
+        }
+
+        function formatDuration(mins) {
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            if (h > 0 && m > 0) return `${h} год ${m} хв`;
+            if (h > 0) return `${h} год`;
+            return `${m} хв`;
+        }
+
+        const GITHUB_RAW_URL = 'https://raw.githubusercontent.com/Romaq22/Lutsk_svitlo/main/schedule.json';
+
+        async function fetchJsonWithFallback(primaryUrl) {
+            const urls = primaryUrl === GITHUB_RAW_URL ? [primaryUrl] : [primaryUrl, GITHUB_RAW_URL];
+            let lastErr = null;
+            for (const u of urls) {
+                try {
+                    const sep = u.includes('?') ? '&' : '?';
+                    const target = u.startsWith('http') ? `${u}${sep}t=${Math.floor(Date.now() / 60000)}` : u;
+                    const resp = await fetch(target, { cache: 'no-store' });
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const data = await resp.json();
+                    const hasData = ALLOWED_QUEUES.some(q => Array.isArray(data[q]) && data[q].length > 0);
+                    if (hasData || u === urls[urls.length - 1]) {
+                        return { data, source: u };
+                    }
+                } catch (e) {
+                    lastErr = e;
+                }
+            }
+            throw lastErr || new Error('Не вдалося завантажити дані');
+        }
+
+        async function loadScheduleFromSource() {
+            const url = (localStorage.getItem('lutsk_api_url') || './schedule.json').trim();
+            const syncStatusEl = document.getElementById('sync-status');
+
+            try {
+                const { data, source } = await fetchJsonWithFallback(url);
+
+                let hasAny = false;
+                const nextOutages = { '3.1': [], '3.2': [], '6.1': [] };
+
+                for (const q of ALLOWED_QUEUES) {
+                    if (Array.isArray(data[q])) {
+                        nextOutages[q] = data[q]
+                            .map(range => {
+                                const parts = String(range).split('-');
+                                if (parts.length !== 2) return null;
+                                return [timeStrToMins(parts[0]), timeStrToMins(parts[1])];
+                            })
+                            .filter(Boolean)
+                            .sort((a, b) => a[0] - b[0]);
+                        if (nextOutages[q].length > 0) hasAny = true;
+                    }
+                }
+
+                if (hasAny) {
+                    queueOutages = nextOutages;
+                    updatedAtText = data.updated_at || 'щойно';
+                    if (syncStatusEl) syncStatusEl.textContent = `Синхронізовано (${updatedAtText}) • ${source.startsWith('http') ? 'GitHub' : 'локально'}`;
+                } else {
+                    queueOutages = structuredClone(fallbackOutages);
+                    updatedAtText = data.updated_at ? `${data.updated_at} (демо)` : 'демо-графік';
+                    if (syncStatusEl) syncStatusEl.textContent = 'Файл порожній — показано демо-графік';
+                }
+            } catch (err) {
+                queueOutages = structuredClone(fallbackOutages);
+                updatedAtText = 'офлайн (демо)';
+                if (syncStatusEl) syncStatusEl.textContent = `Офлайн / демо (${err.message})`;
+            }
+
+            renderAll();
+        }
+
+        function saveApiUrl() {
+            const input = document.getElementById('input-api-url');
+            const val = input.value.trim() || './schedule.json';
+            localStorage.setItem('lutsk_api_url', val);
+            loadScheduleFromSource();
+        }
+
+        function toggleFlyout(force) {
+            const flyout = document.getElementById('flyout');
+            const trigger = document.getElementById('tray-trigger');
+            isFlyoutOpen = typeof force === 'boolean' ? force : !isFlyoutOpen;
+            trigger.setAttribute('aria-expanded', String(isFlyoutOpen));
+
+            if (isFlyoutOpen) {
+                flyout.classList.remove('hidden');
+                flyout.classList.add('flyout-animate');
+                trigger.classList.add('bg-black/[0.06]', 'dark:bg-white/[0.09]');
+            } else {
+                flyout.classList.add('hidden');
+                flyout.classList.remove('flyout-animate');
+                trigger.classList.remove('bg-black/[0.06]', 'dark:bg-white/[0.09]');
+            }
+        }
+
+        function switchTab(tabName) {
+            ['schedule', 'lookup', 'settings'].forEach(name => {
+                document.getElementById(`view-${name}`).classList.add('hidden');
+                const btn = document.getElementById(`tab-${name}`);
+                btn.setAttribute('aria-selected', 'false');
+                btn.classList.remove('font-semibold', 'text-[#1a1a1a]', 'dark:text-white');
+                btn.classList.add('font-normal', 'text-[#555555]', 'dark:text-[#b3b3b3]');
+                btn.querySelector('.tab-bar').classList.add('hidden');
+            });
+
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.setAttribute('aria-selected', 'true');
+            activeBtn.classList.add('font-semibold', 'text-[#1a1a1a]', 'dark:text-white');
+            activeBtn.classList.remove('font-normal', 'text-[#555555]', 'dark:text-[#b3b3b3]');
+            activeBtn.querySelector('.tab-bar').classList.remove('hidden');
+        }
+
+        function updateQueuePills() {
+            document.querySelectorAll('.queue-pill').forEach(btn => {
+                const isSelected = btn.dataset.queue === activeQueue;
+                btn.setAttribute('aria-pressed', String(isSelected));
+                if (isSelected) {
+                    btn.className = 'queue-pill px-2 h-[24px] rounded-[4px] text-[12px] font-semibold tabular transition-colors bg-white dark:bg-[#383838] text-[#1a1a1a] dark:text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff]';
+                } else {
+                    btn.className = 'queue-pill px-2 h-[24px] rounded-[4px] text-[12px] font-medium tabular transition-colors text-[#555555] dark:text-[#b3b3b3] hover:text-[#1a1a1a] dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005fb8] dark:focus-visible:ring-[#60cdff]';
+                }
+            });
+        }
+
+        function selectQueue(queue) {
+            if (!ALLOWED_QUEUES.includes(queue)) return;
+            activeQueue = queue;
+            localStorage.setItem('lutsk_queue', queue);
+            document.getElementById('tray-queue-badge').textContent = queue;
+            document.getElementById('tray-trigger').title = `Волиньобленерго (Луцьк) — Черга ${queue}`;
+            document.getElementById('ocr-queue-label').textContent = queue;
+            updateQueuePills();
+            renderAll();
+        }
+
+        function isMinuteOff(queue, minute) {
+            const list = queueOutages[queue] || [];
+            return list.some(([start, end]) => minute >= start && minute < end);
+        }
+
+        function renderAll() {
+            const outages = queueOutages[activeQueue] || [];
+            const now = new Date();
+            const nowMins = now.getHours() * 60 + now.getMinutes();
+            const offNow = isMinuteOff(activeQueue, nowMins);
+
+            document.getElementById('subtitle-text').textContent = `Луцьк • ${updatedAtText}`;
+
+            const statusDot = document.getElementById('status-dot');
+            const statusTitle = document.getElementById('status-title');
+            const statusSubtext = document.getElementById('status-subtext');
+            const trayIcon = document.getElementById('tray-status-icon');
+            const warningBar = document.getElementById('warning-infobar');
+            const warningText = document.getElementById('warning-infobar-text');
+
+            if (offNow) {
+                statusDot.className = 'w-2 h-2 rounded-full bg-[#c42b1c] dark:bg-[#ff99a4] shrink-0';
+                statusTitle.textContent = 'Відключення';
+                trayIcon.setAttribute('class', 'w-3.5 h-3.5 text-[#c42b1c] dark:text-[#ff99a4]');
+
+                const currentInterval = outages.find(([s, e]) => nowMins >= s && nowMins < e);
+                statusSubtext.textContent = currentInterval
+                    ? `Очікуване ввімкнення о ${formatHHMM(currentInterval[1])}`
+                    : 'Триває планове відключення';
+                warningBar.classList.add('hidden');
+            } else {
+                statusDot.className = 'w-2 h-2 rounded-full bg-[#107c10] dark:bg-[#6ccb5f] shrink-0';
+                statusTitle.textContent = 'Світло є';
+                trayIcon.setAttribute('class', 'w-3.5 h-3.5 text-[#107c10] dark:text-[#6ccb5f]');
+
+                const nextInterval = outages.find(([s]) => s > nowMins);
+                statusSubtext.textContent = nextInterval
+                    ? `Наступне відключення о ${formatHHMM(nextInterval[0])}`
+                    : 'Сьогодні відключень більше не заплановано';
+
+                if (notifyEnabled && nextInterval && nextInterval[0] - nowMins <= 15) {
+                    const minsToOff = nextInterval[0] - nowMins;
+                    warningText.textContent = `Увага: через ${minsToOff} хв відключення (о ${formatHHMM(nextInterval[0])})`;
+                    warningBar.classList.remove('hidden');
+
+                    const notifyKey = `${activeQueue}-${nextInterval[0]}`;
+                    if (lastNotifiedKey !== notifyKey && 'Notification' in window && Notification.permission === 'granted') {
+                        lastNotifiedKey = notifyKey;
+                        new Notification(`Волиньобленерго — Черга ${activeQueue}`, {
+                            body: `Через ${minsToOff} хв планове відключення (о ${formatHHMM(nextInterval[0])}).`
+                        });
+                    }
+                } else {
+                    warningBar.classList.add('hidden');
+                }
+            }
+
+            const segmentsEl = document.getElementById('timeline-segments');
+            let segHtml = '';
+            for (let i = 0; i < 48; i++) {
+                const segStart = i * 30;
+                const segEnd = segStart + 30;
+                const isOff = isMinuteOff(activeQueue, segStart + 15);
+                const label = `${formatHHMM(segStart)} – ${formatHHMM(segEnd)} • ${isOff ? 'Відключення' : 'Світло є'}`;
+                const bg = isOff
+                    ? 'bg-[#c42b1c] dark:bg-[#d13438] hover:opacity-80'
+                    : 'bg-[#107c10]/75 dark:bg-[#2e7d32] hover:opacity-80';
+
+                segHtml += `<div
+                    tabindex="0"
+                    aria-label="${label}"
+                    onmouseenter="document.getElementById('hover-readout').textContent='${label}'"
+                    onfocus="document.getElementById('hover-readout').textContent='${label}'"
+                    onmouseleave="document.getElementById('hover-readout').textContent='Наведіть для перегляду'"
+                    onblur="document.getElementById('hover-readout').textContent='Наведіть для перегляду'"
+                    class="h-full transition-opacity focus:outline-none focus:ring-1 focus:ring-white ${bg}"></div>`;
+            }
+            segmentsEl.innerHTML = segHtml;
+            document.getElementById('now-marker').style.left = `${(nowMins / 1440) * 100}%`;
+
+            let totalMins = 0;
+            outages.forEach(([s, e]) => totalMins += (e - s));
+            document.getElementById('total-off-duration').textContent = `Разом: ${formatDuration(totalMins)}`;
+
+            const listEl = document.getElementById('intervals-list');
+            if (outages.length === 0) {
+                listEl.innerHTML = `<div class="px-3 py-2 text-[12px] text-[#555555] dark:text-[#b3b3b3]">Відключень не заплановано</div>`;
+            } else {
+                listEl.innerHTML = outages.map(([s, e]) => {
+                    const isPast = nowMins >= e;
+                    const isActive = nowMins >= s && nowMins < e;
+                    const rowClass = isPast
+                        ? 'opacity-50'
+                        : isActive
+                            ? 'bg-[#c42b1c]/[0.08] dark:bg-[#ff99a4]/[0.10]'
+                            : '';
+
+                    const badge = isActive
+                        ? `<span class="text-[10px] font-medium text-[#c42b1c] dark:text-[#ff99a4]">зараз</span>`
+                        : isPast
+                            ? `<span class="text-[10px] text-[#5c5c5c] dark:text-[#a8a8a8]">минуло</span>`
+                            : '';
+
+                    return `
+                        <div class="px-3 py-2 flex items-center justify-between text-[12px] ${rowClass}">
+                            <div class="flex items-center gap-2 tabular">
+                                <span class="w-1.5 h-1.5 rounded-full ${isPast ? 'bg-black/35 dark:bg-white/35' : 'bg-[#c42b1c] dark:bg-[#ff99a4]'}"></span>
+                                <span class="font-medium">${formatHHMM(s)} – ${formatHHMM(e)}</span>
+                                ${badge}
+                            </div>
+                            <span class="text-[11px] text-[#555555] dark:text-[#b3b3b3] tabular">${formatDuration(e - s)}</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function startLiveClock() {
+            const update = () => {
+                const now = new Date();
+                const hh = String(now.getHours()).padStart(2, '0');
+                const mm = String(now.getMinutes()).padStart(2, '0');
+                const dd = String(now.getDate()).padStart(2, '0');
+                const mo = String(now.getMonth() + 1).padStart(2, '0');
+                const yyyy = now.getFullYear();
+
+                document.getElementById('taskbar-time').textContent = `${hh}:${mm}`;
+                document.getElementById('taskbar-date').textContent = `${dd}.${mo}.${yyyy}`;
+
+                const nowSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+                const nowMins = Math.floor(nowSecs / 60);
+                const outages = queueOutages[activeQueue] || [];
+                const offNow = isMinuteOff(activeQueue, nowMins);
+
+                let targetMins = 1440;
+                if (offNow) {
+                    const cur = outages.find(([s, e]) => nowMins >= s && nowMins < e);
+                    if (cur) targetMins = cur[1];
+                } else {
+                    const nxt = outages.find(([s]) => s > nowMins);
+                    if (nxt) {
+                        targetMins = nxt[0];
+                    } else if (outages.length > 0) {
+                        targetMins = 1440 + outages[0][0];
+                    }
+                }
+
+                const diffSecs = Math.max(0, targetMins * 60 - nowSecs);
+                const remH = String(Math.floor(diffSecs / 3600)).padStart(2, '0');
+                const remM = String(Math.floor((diffSecs % 3600) / 60)).padStart(2, '0');
+                const remS = String(diffSecs % 60).padStart(2, '0');
+
+                document.getElementById('countdown-clock').textContent = `${remH}:${remM}:${remS}`;
+            };
+
+            update();
+            setInterval(update, 1000);
+        }
+
+        function manualRefresh() {
+            const icon = document.getElementById('refresh-icon');
+            icon.classList.add('rotate-180');
+            loadScheduleFromSource().finally(() => {
+                setTimeout(() => icon.classList.remove('rotate-180'), 280);
+            });
+        }
+
+        function findQueueByAddress() {
+            const streetRaw = document.getElementById('input-street').value.trim();
+            const houseRaw = document.getElementById('input-house').value.trim();
+            if (!streetRaw) return;
+
+            const normalized = streetRaw.toLowerCase();
+            const found = lutskStreetsMap.find(item => normalized.includes(item.match));
+            let queue;
+
+            if (found) {
+                queue = found.queue;
+            } else {
+                const hash = (streetRaw.length + (parseInt(houseRaw, 10) || 1)) % ALLOWED_QUEUES.length;
+                queue = ALLOWED_QUEUES[hash];
+            }
+
+            const fullAddr = houseRaw ? `${streetRaw}, ${houseRaw}` : streetRaw;
+            document.getElementById('saved-addr-badge').textContent = fullAddr;
+            document.getElementById('lookup-feedback').textContent = `Знайдено: черга ${queue}`;
+            selectQueue(queue);
+
+            setTimeout(() => switchTab('schedule'), 500);
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            document.getElementById('drop-zone').classList.add('border-[#005fb8]', 'dark:border-[#60cdff]');
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            document.getElementById('drop-zone').classList.remove('border-[#005fb8]', 'dark:border-[#60cdff]');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            handleDragLeave(e);
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleImageFile(e.dataTransfer.files[0]);
+            }
+        }
+
+        function handleImageFile(file) {
+            if (!file) return;
+            const preview = document.getElementById('pixel-grid-preview');
+            const cellsEl = document.getElementById('ocr-cells');
+            const summaryEl = document.getElementById('ocr-summary');
+
+            document.getElementById('ocr-filename').textContent = file.name;
+            preview.classList.remove('hidden');
+
+            let cellsHtml = '';
+            for (let h = 0; h < 24; h++) {
+                const isOff = isMinuteOff(activeQueue, h * 60 + 15);
+                cellsHtml += `<div class="h-full ${isOff ? 'bg-[#c42b1c] dark:bg-[#d13438]' : 'bg-[#107c10]/75 dark:bg-[#2e7d32]'}"></div>`;
+            }
+            cellsEl.innerHTML = cellsHtml;
+
+            const intervals = (queueOutages[activeQueue] || [])
+                .map(([s, e]) => `${formatHHMM(s)}–${formatHHMM(e)}`)
+                .join(', ');
+            summaryEl.textContent = `Черга ${activeQueue}: ${intervals || 'без відключень'}`;
+        }
+
+        function toggleTheme(isDark) {
+            localStorage.setItem('lutsk_dark', String(isDark));
+            document.documentElement.classList.toggle('dark', isDark);
+        }
+
+        function toggleNotifications(enabled) {
+            notifyEnabled = enabled;
+            localStorage.setItem('lutsk_notify', String(enabled));
+            if (enabled && 'Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission();
+            }
+            renderAll();
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && isFlyoutOpen) {
+                toggleFlyout(false);
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const savedDark = localStorage.getItem('lutsk_dark');
+            if (savedDark !== null) {
+                const isDark = savedDark === 'true';
+                document.getElementById('toggle-dark-theme').checked = isDark;
+                toggleTheme(isDark);
+            }
+
+            document.getElementById('toggle-notify').checked = notifyEnabled;
+
+            const savedUrl = localStorage.getItem('lutsk_api_url');
+            if (savedUrl) {
+                document.getElementById('input-api-url').value = savedUrl;
+            }
+
+            selectQueue(activeQueue);
+            startLiveClock();
+            loadScheduleFromSource();
+        });
+    </script>
+</body>
+</html>

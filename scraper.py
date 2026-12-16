@@ -1,37 +1,20 @@
 import base64
 import json
 import os
-import re
-import ssl
 import urllib.error
-import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
+from playwright.sync_api import sync_playwright
 
 UA_TZ = timezone(timedelta(hours=2))
 SITE_URL = "https://energy.volyn.ua/spozhyvacham/perervy-u-elektropostachanni/hrafik-vidkliuchen/"
-
-SSL_CTX = ssl.create_default_context()
-SSL_CTX.check_hostname = False
-SSL_CTX.verify_mode = ssl.CERT_NONE
-
-def fetch_bytes(url):
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Referer": SITE_URL
-        }
-    )
-    with urllib.request.urlopen(req, timeout=25, context=SSL_CTX) as resp:
-        return resp.read()
 
 def parse_image_with_gemini(img_bytes, api_key):
     b64_img = base64.b64encode(img_bytes).decode("utf-8")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
 
     prompt = (
-        "На изображении график почасовых отключений (ГПВ) Волыньобленерго. "
+        "На изображении таблица графика почасовых отключений (ГПВ) Волыньобленерго. "
         "Картинка состоит из двух таблиц: верхняя 00:00-12:00 и нижняя 12:00-24:00. "
         "Каждый столбец в таблице — это интервал 30 минут (например, столбец 10:00 означает 10:00-10:30, столбец 10:30 означает 10:30-11:00). "
         "Слева указаны Черга (1..6) и Підчерга (1 или 2). Например, Черга 3 Підчерга 1 — это 3.1. "
@@ -68,6 +51,40 @@ def parse_image_with_gemini(img_bytes, api_key):
         print(f"Gemini HTTP Error {e.code}: {e.read().decode('utf-8', errors='ignore')}")
         return None
 
+def get_schedule_image_bytes():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            viewport={"width": 1440, "height": 1800},
+            locale="uk-UA"
+        )
+        page = context.new_page()
+        page.goto(SITE_URL, wait_until="networkidle", timeout=45000)
+        page.wait_for_timeout(3000)
+
+        imgs = page.locator("img")
+        best_img = None
+        max_area = 0
+        for i in range(imgs.count()):
+            el = imgs.nth(i)
+            box = el.bounding_box()
+            if box and box["width"] > 300 and box["height"] > 200:
+                area = box["width"] * box["height"]
+                if area > max_area:
+                    max_area = area
+                    best_img = el
+
+        if best_img:
+            print(f"Найдена таблица размером {max_area} px")
+            img_bytes = best_img.screenshot()
+        else:
+            print("Картинка отдельно не найдена, делаю скриншот страницы")
+            img_bytes = page.screenshot(full_page=True)
+
+        browser.close()
+        return img_bytes
+
 def main():
     try:
         with open("schedule.json", "r", encoding="utf-8") as f:
@@ -76,35 +93,16 @@ def main():
         data = {"3.1": [], "3.2": [], "6.1": [], "updated_at": ""}
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    print("GEMINI_API_KEY найден:", bool(api_key))
-
-    html = fetch_bytes(SITE_URL).decode("utf-8", errors="ignore")
-    raw_imgs = re.findall(r'<img[^>]+src=["\']([^"\']+\.(?:png|jpg|jpeg|webp)[^"\']*)["\']', html, flags=re.IGNORECASE)
-
-    candidate_urls = []
-    for src in raw_imgs:
-        full_url = urllib.parse.urljoin(SITE_URL, src)
-        if not any(skip in full_url.lower() for skip in ["logo", "icon", "banner", "facebook", "telegram", "viber"]):
-            if full_url not in candidate_urls:
-                candidate_urls.append(full_url)
-
-    print("Найдено картинок на сайте:", candidate_urls)
-
-    if api_key and candidate_urls:
-        for img_url in candidate_urls:
-            try:
-                print("Скачиваю:", img_url)
-                img_bytes = fetch_bytes(img_url)
-                if len(img_bytes) < 15000:
-                    continue
-                parsed = parse_image_with_gemini(img_bytes, api_key)
-                if parsed and any(k in parsed for k in ["3.1", "3.2", "6.1"]):
-                    data["3.1"] = parsed.get("3.1", [])
-                    data["3.2"] = parsed.get("3.2", [])
-                    data["6.1"] = parsed.get("6.1", [])
-                    break
-            except Exception as e:
-                print(f"Ошибка при обработке {img_url}: {e}")
+    if api_key:
+        try:
+            img_bytes = get_schedule_image_bytes()
+            parsed = parse_image_with_gemini(img_bytes, api_key)
+            if parsed and any(k in parsed for k in ["3.1", "3.2", "6.1"]):
+                data["3.1"] = parsed.get("3.1", [])
+                data["3.2"] = parsed.get("3.2", [])
+                data["6.1"] = parsed.get("6.1", [])
+        except Exception as e:
+            print("Ошибка браузера/парсинга:", e)
 
     data["updated_at"] = datetime.now(UA_TZ).strftime("%d.%m %H:%M")
 

@@ -1,49 +1,53 @@
+import base64
 import json
+import os
 import re
 import urllib.request
 from datetime import datetime, timezone, timedelta
 
-# Часовой пояс Украины (UTC+2 зимой / UTC+3 летом)
 UA_TZ = timezone(timedelta(hours=2))
+TG_URL = "https://t.me/s/volynoblenergo"
 
-SOURCES = [
-    "https://t.me/s/volynoblenergo",
-    "https://energy.volyn.ua/spozhyvacham/perervy-u-elektropostachanni/hrafik-vidkliuchen/"
-]
-
-def fetch_html(url):
+def fetch_bytes(url):
     req = urllib.request.Request(
         url,
-        headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-        }
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return resp.read().decode("utf-8", errors="ignore")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.read()
 
-def extract_intervals_from_text(text, queue_variants):
-    # Берем последние сообщения снизу страницы Telegram, чтобы не зацепить старые посты
-    messages = text.split("tgme_widget_message_text")
-    recent_block = " ".join(messages[-6:]) if len(messages) > 1 else text
-
-    clean_text = re.sub(r"<br\s*/?>", "\n", recent_block, flags=re.IGNORECASE)
-    clean_text = re.sub(r"<[^>]+>", " ", clean_text)
-    clean_text = re.sub(r"[ \t]+", " ", clean_text)
+def parse_image_with_gemini(img_bytes, api_key):
+    b64_img = base64.b64encode(img_bytes).decode("utf-8")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
     
-    intervals = []
-    for q in queue_variants:
-        pattern = rf"(?:черга|підчерга|ч\.|група)?\s*{re.escape(q)}\b[^\n\d]{{0,35}}((?:\d{{1,2}}[:.]\d{{2}}\s*(?:-|–|—|до)\s*\d{{1,2}}[:.]\d{{2}}[\s,;іта]*)+)"
-        matches = re.findall(pattern, clean_text, flags=re.IGNORECASE)
-        if matches:
-            raw_times = matches[-1]
-            found = re.findall(r"(\d{1,2})[:.](\d{2})\s*(?:-|–|—|до)\s*(\d{1,2})[:.](\d{2})", raw_times)
-            for sh, sm, eh, em in found:
-                pair = f"{int(sh):02d}:{sm}-{int(eh):02d}:{em}"
-                if pair not in intervals:
-                    intervals.append(pair)
-            if intervals:
-                return intervals
-    return []
+    prompt = (
+        "Это таблица графика почасовых отключений электроэнергии (ГПВ) Волыньобленерго. "
+        "Определи интервалы времени, когда СВЕТА НЕТ (закрашенные/красные/темные ячейки или текст с часами отключения) "
+        "для очередей 3.1, 3.2 и 6.1. "
+        "Верни ТОЛЬКО валидный JSON без markdown-обертки строго в формате: "
+        '{"3.1": ["08:00-12:00"], "3.2": ["12:00-16:00"], "6.1": []}. '
+        "Если на картинке не график отключений, верни пустые массивы."
+    )
+
+    payload = {
+        "contents": [{
+            "parts": [
+                {"text": prompt},
+                {"inline_data": {"mime_type": "image/jpeg", "data": b64_img}}
+            ]
+        }]
+    }
+
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        res = json.loads(resp.read().decode("utf-8"))
+        text = res["candidates"][0]["content"]["parts"][0]["text"]
+        text = re.sub(r"```json|```", "", text).strip()
+        return json.loads(text)
 
 def main():
     try:
@@ -52,24 +56,25 @@ def main():
     except Exception:
         data = {"3.1": [], "3.2": [], "6.1": [], "updated_at": ""}
 
-    combined_html = ""
-    for url in SOURCES:
-        try:
-            combined_html += "\n" + fetch_html(url)
-        except Exception as e:
-            print(f"Ошибка загрузки {url}: {e}")
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    html = fetch_bytes(TG_URL).decode("utf-8", errors="ignore")
 
-    if combined_html:
-        q31 = extract_intervals_from_text(combined_html, ["3.1", "31"])
-        q32 = extract_intervals_from_text(combined_html, ["3.2", "32"])
-        q61 = extract_intervals_from_text(combined_html, ["6.1", "61"])
+    # Ищем ссылки на картинки в постах Telegram
+    img_urls = re.findall(r"background-image:url\('(https://[^']+)'\)", html)
 
-        if q31:
-            data["3.1"] = q31
-        if q32:
-            data["3.2"] = q32
-        if q61:
-            data["6.1"] = q61
+    if api_key and img_urls:
+        # Проверяем 3 самые свежие картинки снизу страницы
+        for img_url in reversed(img_urls[-3:]):
+            try:
+                img_bytes = fetch_bytes(img_url)
+                parsed = parse_image_with_gemini(img_bytes, api_key)
+                if any(parsed.get(q) for q in ["3.1", "3.2", "6.1"]):
+                    data["3.1"] = parsed.get("3.1", [])
+                    data["3.2"] = parsed.get("3.2", [])
+                    data["6.1"] = parsed.get("6.1", [])
+                    break
+            except Exception as e:
+                print(f"Ошибка разбора фото {img_url}: {e}")
 
     data["updated_at"] = datetime.now(UA_TZ).strftime("%d.%m %H:%M")
 
